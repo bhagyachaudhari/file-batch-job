@@ -1,0 +1,22 @@
+<JOB>
+    <JOBNAME>XML_TO_JSON_BATCH</JOBNAME>
+    <COMMAND>/opt/scripts/run_batch.sh /data/incoming/orders_{{YYYYMMDD}}.xml /data/out/json/orders_{{YYYYMMDD}}.json</COMMAND>
+    <APPLICATION>XML_BATCH</APPLICATION>
+    <DESCRIPTION>Run xml->json transformation and load to MySQL</DESCRIPTION>
+    <HOST>batch-server.example.com</HOST>
+    <OWNER>batchuser</OWNER>
+    <START_TIME>23:00</START_TIME>
+    <MAX_RERUNS>0</MAX_RERUNS>
+    <ON_SUCCESS>SETOUTCOND</ON_SUCCESS>
+    <ON_FAILURE>ALERT</ON_FAILURE>
+
+    <!-- optional pre-conditions -->
+    <IN_COND>FILE_ARRIVED</IN_COND>
+
+    <!-- optionally validate file via pre-processing: you can invoke a validator script -->
+    <PRE_POST_PROCESSING>
+        <PRE>
+            /opt/scripts/validate_and_move.sh /data/incoming/orders_{{YYYYMMDD}}.xml
+        </PRE>
+    </PRE_POST_PROCESSING>
+</JOB>

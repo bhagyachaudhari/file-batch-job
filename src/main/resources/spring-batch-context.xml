@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:batch="http://www.springframework.org/schema/batch"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:tx="http://www.springframework.org/schema/tx"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="
+         http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+         http://www.springframework.org/schema/batch http://www.springframework.org/schema/batch/spring-batch.xsd
+         http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd
+         http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx.xsd">
+
+    <context:property-placeholder location="classpath:db.properties"/>
+
+    <!-- DataSource -->
+    <bean id="dataSource" class="org.springframework.jdbc.datasource.DriverManagerDataSource">
+        <property name="driverClassName" value="com.mysql.cj.jdbc.Driver"/>
+        <property name="url" value="${jdbc.url}"/>
+        <property name="username" value="${jdbc.username}"/>
+        <property name="password" value="${jdbc.password}"/>
+    </bean>
+
+    <!-- Job infrastructure -->
+    <bean id="jobRepository" class="org.springframework.batch.core.repository.support.MapJobRepositoryFactoryBean">
+        <property name="transactionManager">
+            <bean class="org.springframework.batch.support.transaction.ResourcelessTransactionManager"/>
+        </property>
+    </bean>
+
+    <bean id="jobLauncher" class="org.springframework.batch.core.launch.support.SimpleJobLauncher">
+        <property name="jobRepository" ref="jobRepository"/>
+    </bean>
+
+    <!-- XSLT Templates -->
+    <bean id="xsltTemplates" class="org.springframework.oxm.jaxb.Jaxb2Marshaller" />
+
+    <bean id="transformTemplates" class="net.sf.saxon.transform.TransformerFactoryImpl" factory-method="newTransformer">
+        <!-- alternative: build Templates once programmatically -->
+    </bean>
+
+    <!-- Processor - you can create with constructor-arg references to XSLT and XSD streams -->
+    <bean id="xmlToJsonProcessor" class="com.example.batch.XmlToJsonProcessor">
+        <constructor-arg>
+            <bean class="javax.xml.transform.stream.StreamSource">
+                <constructor-arg><value>classpath:transform.xsl</value></constructor-arg>
+            </bean>
+        </constructor-arg>
+        <constructor-arg>
+            <value>classpath:schema.xsd</value>
+        </constructor-arg>
+    </bean>
+
+    <!-- Reader: one option is to use a StaxEventItemReader if you want to process per fragment -->
+    <!--<bean id="staxReader" class="org.springframework.batch.item.xml.StaxEventItemReader">
+        <property name="resource" value="#{jobParameters['inputFile']}" />
+        <property name="fragmentRootElementName" value="order" />
+        <property name="unmarshaller">
+            &lt;!&ndash; configure unmarshaller or leave raw XML as string &ndash;&gt;
+        </property>
+    </bean>-->
+
+    <bean id="staxReader" class="org.springframework.batch.item.xml.StaxEventItemReader">
+        <property name="resource" value="file:#{jobParameters['inputFile']}" />
+        <property name="fragmentRootElementName" value="order" />
+        <property name="unmarshaller">
+            <bean class="org.springframework.oxm.jaxb.Jaxb2Marshaller">
+                <property name="classesToBeBound">
+                    <list>
+                        <value>com.example.batch.model.Order</value>
+                    </list>
+                </property>
+            </bean>
+        </property>
+    </bean>
+
+    <bean id="jsonFileWriter" class="org.springframework.batch.item.file.FlatFileItemWriter">
+        <property name="resource" value="file:#{jobParameters['outputFile']}" />
+        <property name="appendAllowed" value="true" />
+        <property name="lineAggregator">
+            <bean class="org.springframework.batch.item.file.transform.PassThroughLineAggregator"/>
+        </property>
+    </bean>
+
+    <!-- Writer: write JSON string into DB -->
+    <!--<bean id="jdbcWriter" class="org.springframework.batch.item.database.JdbcBatchItemWriter">
+        <property name="dataSource" ref="dataSource"/>
+        <property name="sql" value="INSERT INTO processed_json (id, json_payload, created_ts) VALUES (NULL, :json, NOW())"/>
+        <property name="itemSqlParameterSourceProvider">
+            <bean class="org.springframework.batch.item.database.BeanPropertyItemSqlParameterSourceProvider"/>
+        </property>
+    </bean>-->
+
+    <bean id="jdbcWriter" class="org.springframework.batch.item.database.JdbcBatchItemWriter">
+        <property name="dataSource" ref="dataSource"/>
+        <property name="sql"
+                  value="INSERT INTO processed_json (json_payload, created_ts) VALUES (:item, NOW())"/>
+        <property name="itemPreparedStatementSetter">
+            <bean class="org.springframework.batch.item.database.builder.ListPreparedStatementSetter">
+                <property name="values">
+                    <list>
+                        <value>#{item}</value>
+                    </list>
+                </property>
+            </bean>
+        </property>
+    </bean>
+
+    <!--<batch:job id="xmlToJsonJob">
+        <batch:step id="convertStep">
+            <batch:tasklet>
+                <batch:chunk reader="staxReader" processor="xmlToJsonProcessor" writer="jdbcWriter" commit-interval="10"/>
+            </batch:tasklet>
+        </batch:step>
+    </batch:job>-->
+
+    <batch:job id="xmlToJsonJob">
+        <batch:step id="convertStep">
+            <batch:tasklet>
+                <batch:chunk reader="staxReader"
+                             processor="xmlToJsonProcessor"
+                             writer="jsonFileWriter"
+                             commit-interval="500"/>
+            </batch:tasklet>
+        </batch:step>
+    </batch:job>
+
+
+</beans>

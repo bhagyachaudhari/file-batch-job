@@ -1,0 +1,8 @@
+CREATE DATABASE batchdb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE batchdb;
+
+CREATE TABLE processed_json (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  json_payload LONGTEXT NOT NULL,
+  created_ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
